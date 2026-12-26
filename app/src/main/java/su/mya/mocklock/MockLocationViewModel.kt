@@ -41,6 +41,14 @@ class MockLocationViewModel(application: Application) : AndroidViewModel(applica
 		PlaybackStateHolder.seekTo(index)
 	}
 
+	fun setLoopMode(mode: LoopMode) {
+		PlaybackStateHolder.setLoopMode(mode)
+	}
+
+	fun setPlaybackSpeedKmh(speedKmh: Int?) {
+		PlaybackStateHolder.setPlaybackSpeedKmh(speedKmh)
+	}
+
 	fun startPlayback() {
 		MockLocationService.startService(getApplication())
 	}

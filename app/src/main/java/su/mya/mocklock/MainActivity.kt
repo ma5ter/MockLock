@@ -24,14 +24,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -40,6 +46,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -156,7 +165,8 @@ fun MockLocationScreen(viewModel: MockLocationViewModel) {
 	Column(
 		modifier = Modifier
 			.fillMaxSize()
-			.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+			.verticalScroll(rememberScrollState())
+			.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Top
 	) {
 		Text(
 			text = "GPX Mock Location Player", style = MaterialTheme.typography.headlineSmall
@@ -227,6 +237,68 @@ fun MockLocationScreen(viewModel: MockLocationViewModel) {
 			}
 		}
 
+		Spacer(modifier = Modifier.height(16.dp))
+
+		Card(modifier = Modifier.fillMaxWidth()) {
+			Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+				var loopMenuExpanded by remember { mutableStateOf(false) }
+				val playbackSpeedKmh = uiState.playbackSpeedKmh
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Text("Looping", modifier = Modifier.weight(1f))
+					Box {
+						TextButton(onClick = { loopMenuExpanded = true }, enabled = !uiState.isPlaying) {
+							Text(loopModeLabel(uiState.loopMode))
+						}
+						DropdownMenu(expanded = loopMenuExpanded, onDismissRequest = { loopMenuExpanded = false }) {
+							LoopMode.values().forEach { mode ->
+								DropdownMenuItem(
+									text = { Text(loopModeLabel(mode)) },
+									onClick = {
+										viewModel.setLoopMode(mode)
+										loopMenuExpanded = false
+									},
+									enabled = !uiState.isPlaying
+								)
+							}
+						}
+					}
+				}
+
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Checkbox(
+						checked = playbackSpeedKmh != null,
+						onCheckedChange = { enabled -> viewModel.setPlaybackSpeedKmh(if (enabled) 20 else null) },
+						enabled = !uiState.isPlaying
+					)
+					Text("Set playback speed")
+				}
+				if (playbackSpeedKmh != null) {
+					Text("$playbackSpeedKmh km/h", modifier = Modifier.align(Alignment.CenterHorizontally))
+					Slider(
+						value = playbackSpeedKmh.toFloat(),
+						onValueChange = { viewModel.setPlaybackSpeedKmh(it.roundToInt()) },
+						valueRange = 1f..120f,
+						enabled = !uiState.isPlaying
+					)
+					if (uiState.totalDistanceMeters > 0.0) {
+						val speedMetersPerSecond = playbackSpeedKmh / 3.6
+						val estimatedDuration = (uiState.totalDistanceMeters / speedMetersPerSecond * 1000.0).toLong()
+						Text(
+							text = "Estimated one-way duration: ${formatDuration(estimatedDuration)}",
+							style = MaterialTheme.typography.bodySmall,
+							modifier = Modifier.align(Alignment.CenterHorizontally)
+						)
+					}
+				} else {
+					Text(
+						"Using GPX timestamps",
+						style = MaterialTheme.typography.bodySmall,
+						modifier = Modifier.align(Alignment.CenterHorizontally)
+					)
+				}
+			}
+		}
+
 		Spacer(modifier = Modifier.height(24.dp))
 
 		Row(
@@ -253,4 +325,10 @@ fun MockLocationScreen(viewModel: MockLocationViewModel) {
 			}
 		}
 	}
+}
+
+private fun loopModeLabel(mode: LoopMode): String = when (mode) {
+	LoopMode.OFF -> "Off"
+	LoopMode.RESTART -> "Restart at beginning"
+	LoopMode.REVERSE -> "Reverse at ends"
 }

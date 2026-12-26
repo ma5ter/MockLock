@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class UiState(
 	val isPlaying: Boolean = false,
+	val loopMode: LoopMode = LoopMode.OFF,
+	val playbackSpeedKmh: Int? = null,
 	val totalPoints: Int = 0,
 	val currentIndex: Int = 0,
 	val currentLat: Double = 0.0,
@@ -15,6 +17,12 @@ data class UiState(
 	val totalDurationMillis: Long = 0L,
 	val statusMessage: String = "Select a GPX file to begin."
 )
+
+enum class LoopMode {
+	OFF,
+	RESTART,
+	REVERSE
+}
 
 object PlaybackStateHolder {
 	private val _uiState = MutableStateFlow(UiState())
@@ -33,12 +41,21 @@ object PlaybackStateHolder {
 		_uiState.value = transform(_uiState.value)
 	}
 
+	fun setLoopMode(mode: LoopMode) {
+		updateState { it.copy(loopMode = mode) }
+	}
+
+	fun setPlaybackSpeedKmh(speedKmh: Int?) {
+		updateState { it.copy(playbackSpeedKmh = speedKmh?.coerceIn(1, 120)) }
+	}
+
 	/**
 	 * Sets the loaded GPX points and precomputes cumulative distance and time metrics.
 	 *
 	 * @param points The parsed list of GPX points.
 	 */
 	fun setPoints(points: List<GpxPoint>) {
+		val previousState = _uiState.value
 		trackPoints = points
 		cumulativeDistances = computeCumulativeDistances(points)
 		cumulativeTimes = computeCumulativeTimes(points)
@@ -48,6 +65,8 @@ object PlaybackStateHolder {
 		val firstPoint = points.firstOrNull()
 
 		_uiState.value = UiState(
+			loopMode = previousState.loopMode,
+			playbackSpeedKmh = previousState.playbackSpeedKmh,
 			totalPoints = points.size,
 			currentIndex = if (points.isNotEmpty()) 1 else 0,
 			currentLat = firstPoint?.latitude ?: 0.0,

@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
 class MockLocationService : Service() {
@@ -83,38 +84,65 @@ class MockLocationService : Service() {
 				mockLocationManager.start()
 				PlaybackStateHolder.updateState { it.copy(isPlaying = true, statusMessage = "Playing track...") }
 
-				val startIndex = PlaybackStateHolder.uiState.value.let { state ->
+				val settings = PlaybackStateHolder.uiState.value
+				val startIndex = settings.let { state ->
 					if (state.currentIndex >= points.size) 0 else (state.currentIndex - 1).coerceAtLeast(0)
 				}
+				var index = startIndex
+				var direction = 1
 				var previousPoint: GpxPoint? = if (startIndex > 0) points[startIndex - 1] else null
 
-				for (i in startIndex until points.size) {
-					val currentPoint = points[i]
-					mockLocationManager.pushLocation(currentPoint, previousPoint)
+				while (true) {
+					val currentPoint = points[index]
+					mockLocationManager.pushLocation(
+						point = currentPoint,
+						previousPoint = previousPoint,
+						reverse = direction < 0,
+						speedOverride = settings.playbackSpeedKmh?.div(3.6f)
+					)
 					previousPoint = currentPoint
 
-					val dist = PlaybackStateHolder.cumulativeDistances.getOrElse(i) { 0.0 }
-					val dur = PlaybackStateHolder.cumulativeTimes.getOrElse(i) { 0L }
+					val dist = PlaybackStateHolder.cumulativeDistances.getOrElse(index) { 0.0 }
+					val dur = PlaybackStateHolder.cumulativeTimes.getOrElse(index) { 0L }
 
 					PlaybackStateHolder.updateState {
 						it.copy(
-							currentIndex = i + 1,
+							currentIndex = index + 1,
 							currentLat = currentPoint.latitude,
 							currentLon = currentPoint.longitude,
 							currentDistanceMeters = dist,
 							currentDurationMillis = dur
 						)
 					}
-					updateNotification("Point ${i + 1}/${points.size} (${currentPoint.latitude}, ${currentPoint.longitude})")
+					updateNotification("Point ${index + 1}/${points.size} (${currentPoint.latitude}, ${currentPoint.longitude})")
 
-					if (i < points.size - 1) {
-						val nextPoint = points[i + 1]
-						val interval = nextPoint.timeMillis - currentPoint.timeMillis
-						val sleepDuration = if (interval > 0) interval.coerceAtLeast(100L) else 1000L
-						delay(sleepDuration.milliseconds)
+					var nextIndex = index + direction
+					if (nextIndex !in points.indices) {
+						when (settings.loopMode) {
+							LoopMode.OFF -> break
+							LoopMode.RESTART -> {
+								index = 0
+								previousPoint = null
+								continue
+							}
+							LoopMode.REVERSE -> {
+								if (points.size == 1) {
+									delay(1000.milliseconds)
+									continue
+								}
+								direction *= -1
+								nextIndex = index + direction
+							}
+						}
 					}
+
+					val nextPoint = points[nextIndex]
+					delay(getPlaybackInterval(currentPoint, nextPoint, settings.playbackSpeedKmh).milliseconds)
+					index = nextIndex
 				}
-				PlaybackStateHolder.updateState { it.copy(statusMessage = "Track playback completed.") }
+				if (settings.loopMode == LoopMode.OFF) {
+					PlaybackStateHolder.updateState { it.copy(statusMessage = "Track playback completed.") }
+				}
 			} catch (e: SecurityException) {
 				PlaybackStateHolder.updateState { it.copy(statusMessage = e.message ?: "Mock location error.") }
 			} catch (e: Exception) {
@@ -126,6 +154,17 @@ class MockLocationService : Service() {
 				stopSelf()
 			}
 		}
+	}
+
+	private fun getPlaybackInterval(from: GpxPoint, to: GpxPoint, speedKmh: Int?): Long {
+		if (speedKmh != null) {
+			val distanceMeters = DistanceUtils.getDistance(from.latitude, from.longitude, to.latitude, to.longitude)
+			val metersPerSecond = speedKmh / 3.6
+			return (distanceMeters / metersPerSecond * 1000.0).toLong().coerceAtLeast(1L)
+		}
+
+		val interval = abs(to.timeMillis - from.timeMillis)
+		return if (interval > 0) interval.coerceAtLeast(100L) else 1000L
 	}
 
 	private fun stopPlayback() {

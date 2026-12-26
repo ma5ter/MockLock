@@ -6,6 +6,8 @@ GPX Mock Location is a lightweight Android application designed to simulate GPS 
 
 - **GPX File Parsing**: Parses track points (`<trkpt>`) and waypoints (`<wpt>`) alongside ISO 8601 `<time>` timestamps.
 - **Dynamic Playback Timing**: Computes actual time deltas between points to replicate real movement speed (constrained between 100 ms and 10 seconds, falling back to 1 second if timestamps are missing).
+- **Looping**: Replay once, restart at the beginning, or reverse direction at each end of the route.
+- **Playback Speed**: Optionally set a fixed speed from 1–120 km/h; the app estimates the one-way playback duration. GPX timestamps remain the default.
 - **Foreground Service Execution**: Runs the mock location engine inside `MockLocationService` with `location` foreground service type, ensuring uninterrupted playback when the app is in the background.
 - **File Association**: Registered intent filters allow opening `.gpx` files directly from file managers and external applications.
 - **Jetpack Compose UI**: Built with Material 3, dynamic theming (Android 12+), and reactive state management using Kotlin Coroutines and `StateFlow`.
@@ -34,5 +36,6 @@ Android restricts test location injection unless the application is explicitly d
 1. Launch the app.
 2. Tap **Open GPX File** to pick a file via the system file picker, or open a `.gpx` file from any external file manager using GPX Mock Location.
 3. Review the loaded coordinate count and status in the UI.
-4. Tap **Start** to begin route injection.
-5. Tap **Stop** to terminate route playback and deregister the test provider.
+4. Optionally choose a loop mode and enable a fixed km/h speed; otherwise playback follows GPX timestamps.
+5. Tap **Start** to begin route injection.
+6. Tap **Stop** to terminate route playback and deregister the test provider.
