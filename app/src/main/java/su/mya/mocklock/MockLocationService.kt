@@ -18,7 +18,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
 class MockLocationService : Service() {
@@ -116,29 +115,25 @@ class MockLocationService : Service() {
 					}
 					updateNotification("Point ${index + 1}/${points.size} (${currentPoint.latitude}, ${currentPoint.longitude})")
 
-					var nextIndex = index + direction
-					if (nextIndex !in points.indices) {
-						when (settings.loopMode) {
-							LoopMode.OFF -> break
-							LoopMode.RESTART -> {
-								index = 0
-								previousPoint = null
-								continue
-							}
-							LoopMode.REVERSE -> {
-								if (points.size == 1) {
-									delay(1000.milliseconds)
-									continue
-								}
-								direction *= -1
-								nextIndex = index + direction
-							}
+					when (val decision = PlaybackPlanner.decide(index, direction, points.size, settings.loopMode)) {
+						PlaybackDecision.Stop -> break
+						PlaybackDecision.Restart -> {
+							index = 0
+							direction = 1
+							previousPoint = null
+							continue
+						}
+						is PlaybackDecision.Repeat -> {
+							delay(decision.delayMillis.milliseconds)
+							continue
+						}
+						is PlaybackDecision.Advance -> {
+							val nextPoint = points[decision.nextIndex]
+							delay(PlaybackPlanner.interval(currentPoint, nextPoint, settings.playbackSpeedKmh).milliseconds)
+							index = decision.nextIndex
+							direction = decision.nextDirection
 						}
 					}
-
-					val nextPoint = points[nextIndex]
-					delay(getPlaybackInterval(currentPoint, nextPoint, settings.playbackSpeedKmh).milliseconds)
-					index = nextIndex
 				}
 				if (settings.loopMode == LoopMode.OFF) {
 					PlaybackStateHolder.updateState { it.copy(statusMessage = "Track playback completed.") }
@@ -154,17 +149,6 @@ class MockLocationService : Service() {
 				stopSelf()
 			}
 		}
-	}
-
-	private fun getPlaybackInterval(from: GpxPoint, to: GpxPoint, speedKmh: Int?): Long {
-		if (speedKmh != null) {
-			val distanceMeters = DistanceUtils.getDistance(from.latitude, from.longitude, to.latitude, to.longitude)
-			val metersPerSecond = speedKmh / 3.6
-			return (distanceMeters / metersPerSecond * 1000.0).toLong().coerceAtLeast(1L)
-		}
-
-		val interval = abs(to.timeMillis - from.timeMillis)
-		return if (interval > 0) interval.coerceAtLeast(100L) else 1000L
 	}
 
 	private fun stopPlayback() {
