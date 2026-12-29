@@ -41,11 +41,11 @@ class MockLocationManager(context: Context) {
 	 * @param point Current GPX point being played.
 	 * @param previousPoint Preceding point in the track, if available, for differential calculations.
 	 */
-	fun pushLocation(point: GpxPoint, previousPoint: GpxPoint? = null) {
+	fun pushLocation(point: GpxPoint, previousPoint: GpxPoint? = null, reverse: Boolean = false, speedOverride: Float? = null) {
 		if (!isProviderAdded) return
 
-		var calculatedSpeed = point.speed
-		var calculatedBearing = point.bearing
+		var calculatedSpeed = speedOverride ?: point.speed
+		var calculatedBearing = if (reverse) null else point.bearing
 
 		if (previousPoint != null) {
 			val results = FloatArray(2)
@@ -60,7 +60,7 @@ class MockLocationManager(context: Context) {
 			}
 
 			if (calculatedSpeed == null) {
-				val timeDeltaSeconds = (point.timeMillis - previousPoint.timeMillis) / 1000.0f
+				val timeDeltaSeconds = kotlin.math.abs(point.timeMillis - previousPoint.timeMillis) / 1000.0f
 				if (timeDeltaSeconds > 0.05f) {
 					calculatedSpeed = (distanceMeters / timeDeltaSeconds).coerceIn(0.0f, 150.0f)
 				}
